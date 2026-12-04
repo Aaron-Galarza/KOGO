@@ -48,6 +48,7 @@ export interface IOrder extends Document {
   source?: 'pos' | 'public';
   serviceType?: 'dine_in' | 'pickup' | 'delivery';
   tableId?: mongoose.Types.ObjectId;
+  reservationId?: mongoose.Types.ObjectId;
   tableSnapshot?: { zoneName: string; furnitureName: string; furnitureCode: string };
   customer: {
     name: string;
@@ -107,6 +108,7 @@ const orderSchema = new Schema<IOrder>(
     source: { type: String, enum: ['pos', 'public'], default: 'public' },
     serviceType: { type: String, enum: ['dine_in', 'pickup', 'delivery'] },
     tableId: { type: Schema.Types.ObjectId, ref: 'Furniture', index: true },
+    reservationId: { type: Schema.Types.ObjectId, ref: 'Reservation', index: true },
     tableSnapshot: {
       zoneName: { type: String }, furnitureName: { type: String }, furnitureCode: { type: String },
     },

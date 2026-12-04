@@ -15,6 +15,8 @@ import galleryRoutes from '../modules/gallery/gallery.routes';
 import deliveryRoutes from '../modules/delivery/delivery.routes';
 import geocodingRoutes from '../modules/geocoding/geocoding.routes';
 import tablesRoutes from '../modules/tables/tables.routes';
+import reservationsRoutes from '../modules/reservations/reservations.routes';
+import reviewsRoutes from '../modules/reviews/reviews.routes';
 
 const router = Router();
 
@@ -34,6 +36,8 @@ router.use('/gallery', galleryRoutes);
 router.use('/delivery', deliveryRoutes);
 router.use('/geocoding', geocodingRoutes);
 router.use('/tables', tablesRoutes);
+router.use('/reservations', reservationsRoutes);
+router.use('/reviews', reviewsRoutes);
 
 router.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date() });

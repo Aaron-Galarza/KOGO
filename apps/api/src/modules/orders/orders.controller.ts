@@ -10,8 +10,8 @@ const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 export class OrdersController {
   static createPosOrder = asyncHandler(async (req: Request, res: Response) => {
-    const { serviceType, tableId, ...orderData } = req.body;
-    const order = await OrdersService.createOrder(orderData, { serviceType, tableId });
+    const { serviceType, tableId, reservationId, ...orderData } = req.body;
+    const order = await OrdersService.createOrder(orderData, { serviceType, tableId, reservationId });
     globalThis.io?.to('kitchen').emit('order-created', order);
     sendSuccess(res, order, 201, 'Orden creada exitosamente');
   });

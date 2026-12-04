@@ -13,6 +13,7 @@ import { CreateOrderInput } from './orders.schema';
 import { AppError } from '../../utils/appError';
 import { ORDER_STATUSES, OrderStatus } from '../../constants';
 import { Furniture, TableZone } from '../tables/tables.model';
+import { Reservation } from '../reservations/reservations.model';
 
 /** Limpia la dirección recibida: nunca se guarda HTML ni texto sin límite. */
 function sanitizeAddress(value?: string | null): string | undefined {
@@ -26,7 +27,7 @@ function sanitizeAddress(value?: string | null): string | undefined {
 }
 
 export const OrdersService = {
-  createOrder: async (orderData: CreateOrderInput, pos?: { serviceType: 'dine_in' | 'pickup' | 'delivery'; tableId?: string }): Promise<IOrder> => {
+  createOrder: async (orderData: CreateOrderInput, pos?: { serviceType: 'dine_in' | 'pickup' | 'delivery'; tableId?: string; reservationId?: string }): Promise<IOrder> => {
     let table: { tableId: string; zoneName: string; furnitureName: string; furnitureCode: string } | undefined;
     if (pos?.serviceType === 'dine_in') {
       if (!pos.tableId) throw new AppError('Seleccioná una mesa o barra', 400);
@@ -35,6 +36,10 @@ export const OrdersService = {
       const zone = await TableZone.findById(item.zoneId);
       if (!zone) throw new AppError('La zona no existe', 400);
       table = { tableId: item.id, zoneName: zone.name, furnitureName: item.name, furnitureCode: item.code };
+      if (pos.reservationId) {
+        const booking = await Reservation.findOne({ _id: pos.reservationId, tableId: item._id, status: 'present' });
+        if (!booking) throw new AppError('La reserva no está presente en esta mesa', 409);
+      }
     }
     const storeStatus = await ConfigService.getStatus();
     if (!ConfigService.isOpenNow(storeStatus)) {
@@ -178,6 +183,7 @@ export const OrdersService = {
       source: pos ? 'pos' : 'public',
       serviceType: pos?.serviceType,
       tableId: table?.tableId,
+      reservationId: pos?.reservationId,
       tableSnapshot: table && { zoneName: table.zoneName, furnitureName: table.furnitureName, furnitureCode: table.furnitureCode },
       customer: {
         name: orderData.customer.name,

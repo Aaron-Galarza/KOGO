@@ -61,3 +61,27 @@ export const deliveryLimiter = rateLimit({
   legacyHeaders: false,
   message: standardResponse,
 });
+
+export const reservationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: standardResponse,
+});
+
+export const reservationReadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: standardResponse,
+});
+
+export const reviewLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: standardResponse,
+});

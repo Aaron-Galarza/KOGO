@@ -4,6 +4,7 @@ import { OrderStatus } from '../../constants';
 import { AppError } from '../../utils/appError';
 import { Furniture, TableZone } from './tables.model';
 import { furnitureInput, LayoutItem } from './tables.schema';
+import { Reservation } from '../reservations/reservations.model';
 
 const activeStatuses: OrderStatus[] = [
   'pending',
@@ -11,6 +12,13 @@ const activeStatuses: OrderStatus[] = [
   'preparing',
   'ready',
 ];
+const futureReservation = (ids: (string | mongoose.Types.ObjectId)[]) => Reservation.findOne({
+  tableId: { $in: ids }, $or: [{ status: 'present' }, { status: { $in: ['pending', 'confirmed'] }, end: { $gt: new Date() } }],
+}).select('code start');
+function reservationConflict(booking: { code: string; start: Date }): AppError {
+  const when = booking.start.toLocaleString('es-AR', { timeZone: 'America/Argentina/Cordoba' });
+  return new AppError(`Resolvé la reserva ${booking.code} (${when}) antes de modificar esta mesa o zona`, 409);
+}
 
 function validId(id: string): string {
   if (!mongoose.isValidObjectId(id)) throw new AppError('Id inválido', 400);
@@ -57,6 +65,8 @@ export const TablesService = {
       ) {
         throw new AppError('La zona tiene mesas con pedidos activos', 409);
       }
+      const booking = await futureReservation(furniture.map((item) => item._id)).session(session);
+      if (booking) throw reservationConflict(booking);
       await Furniture.deleteMany({ zoneId: id }).session(session);
       await TableZone.deleteOne({ _id: id }).session(session);
     });
@@ -94,17 +104,33 @@ export const TablesService = {
       },
     ]);
     const byTable = new Map(totals.map((entry) => [String(entry._id), entry]));
+    const reservations = await Reservation.find({
+      tableId: { $in: items.map((item) => item._id) },
+      $or: [{ status: 'present' }, { status: { $in: ['pending', 'confirmed'] }, end: { $gt: new Date() } }],
+    }).select('tableId status start end people').sort({ start: 1 }).lean();
+    const byReservation = new Map<string, typeof reservations>();
+    for (const reservation of reservations) {
+      const id = String(reservation.tableId);
+      byReservation.set(id, [...(byReservation.get(id) || []), reservation]);
+    }
     return items.map((item) => {
       const metrics = byTable.get(String(item._id));
+      const bookings = byReservation.get(String(item._id)) || [];
+      const now = Date.now();
+      const present = bookings.some((reservation) => reservation.status === 'present');
+      const reservedNow = bookings.some((reservation) => reservation.status !== 'present' && reservation.start.getTime() <= now && reservation.end.getTime() > now);
+      const next = bookings.find((reservation) => reservation.status !== 'present' && reservation.start.getTime() > now);
       return {
         ...item,
         status: item.unavailable
           ? 'unavailable'
-          : metrics?.count
+          : metrics?.count || present
             ? 'occupied'
-            : 'free',
+            : reservedNow ? 'reserved' : 'free',
         activeOrders: metrics?.count ?? 0,
         activeTotal: metrics?.total ?? 0,
+        nextReservation: next ? { start: next.start, people: next.people, status: next.status } : null,
+        presentReservation: present,
       };
     });
   },
@@ -121,32 +147,42 @@ export const TablesService = {
 
   async updateFurniture(id: string, body: Record<string, unknown>) {
     validId(id);
-    const existing = await Furniture.findById(id);
-    if (!existing || existing.kind === 'chair')
-      throw new AppError('Mesa o barra no encontrada', 404);
-    const zoneId = String(body.zoneId ?? existing.zoneId);
-    if (!(await TableZone.exists({ _id: zoneId })))
-      throw new AppError('Zona no encontrada', 404);
-    const parsed = furnitureInput.safeParse({
-      ...existing.toObject(),
-      ...body,
-      zoneId,
-    });
-    if (!parsed.success)
-      throw new AppError(
-        parsed.error.issues[0]?.message ?? 'Datos inválidos',
-        400,
-      );
-    if (
-      (parsed.data.unavailable || zoneId !== String(existing.zoneId)) &&
-      (await Order.exists({ tableId: id, status: { $in: activeStatuses } }))
-    ) {
-      throw new AppError('La mesa tiene pedidos activos', 409);
-    }
     try {
-      return await Furniture.findByIdAndUpdate(id, parsed.data, {
-        new: true,
-        runValidators: true,
+      return await mongoose.connection.transaction(async (session) => {
+        const existing = await Furniture.findById(id).session(session);
+        if (!existing || existing.kind === 'chair')
+          throw new AppError('Mesa o barra no encontrada', 404);
+        const zoneId = String(body.zoneId ?? existing.zoneId);
+        if (!(await TableZone.exists({ _id: zoneId }).session(session)))
+          throw new AppError('Zona no encontrada', 404);
+        const parsed = furnitureInput.safeParse({
+          ...existing.toObject(),
+          ...body,
+          zoneId,
+        });
+        if (!parsed.success)
+          throw new AppError(parsed.error.issues[0]?.message ?? 'Datos inválidos', 400);
+        if (
+          (parsed.data.unavailable || zoneId !== String(existing.zoneId)) &&
+          (await Order.exists({ tableId: id, status: { $in: activeStatuses } }).session(session))
+        )
+          throw new AppError('La mesa tiene pedidos activos', 409);
+        if (
+          parsed.data.unavailable ||
+          zoneId !== String(existing.zoneId) ||
+          parsed.data.capacity < existing.capacity ||
+          parsed.data.kind !== existing.kind ||
+          parsed.data.name !== existing.name ||
+          parsed.data.code !== existing.code
+        ) {
+          const booking = await futureReservation([id]).session(session);
+          if (booking) throw reservationConflict(booking);
+        }
+        return Furniture.findByIdAndUpdate(id, parsed.data, {
+          new: true,
+          runValidators: true,
+          session,
+        });
       });
     } catch (error) {
       return rethrowDuplicateCode(error);
@@ -155,10 +191,14 @@ export const TablesService = {
 
   async removeFurniture(id: string) {
     validId(id);
-    if (await Order.exists({ tableId: id, status: { $in: activeStatuses } }))
-      throw new AppError('La mesa tiene pedidos activos', 409);
-    const item = await Furniture.findByIdAndDelete(id);
-    if (!item) throw new AppError('Elemento no encontrado', 404);
+    await mongoose.connection.transaction(async (session) => {
+      if (await Order.exists({ tableId: id, status: { $in: activeStatuses } }).session(session))
+        throw new AppError('La mesa tiene pedidos activos', 409);
+      const booking = await futureReservation([id]).session(session);
+      if (booking) throw reservationConflict(booking);
+      const item = await Furniture.findByIdAndDelete(id).session(session);
+      if (!item) throw new AppError('Elemento no encontrado', 404);
+    });
     return { id };
   },
 
@@ -210,6 +250,12 @@ export const TablesService = {
             409,
           );
         }
+        const incompatible = items.filter((item) => item.id && byId.has(item.id) &&
+          (item.capacity < byId.get(item.id)!.capacity || item.kind !== byId.get(item.id)!.kind ||
+            item.name !== byId.get(item.id)!.name || item.code !== byId.get(item.id)!.code))
+          .map((item) => item.id!);
+        const booking = await futureReservation([...blockedIds, ...incompatible]).session(session);
+        if (booking) throw reservationConflict(booking);
 
         if (removed.length)
           await Furniture.deleteMany({

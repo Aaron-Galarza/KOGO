@@ -5,6 +5,9 @@ import dotenv from 'dotenv';
 import app from './app';
 import { connectDB } from './config/db';
 import { PaymentsService } from './modules/payments/payments.service';
+import { ReservationSlot } from './modules/reservations/reservations.model';
+import { Review } from './modules/reviews/reviews.model';
+import { ReservationsService } from './modules/reservations/reservations.service';
 import { DEFAULT_PORT, ALLOWED_ORIGINS } from './constants';
 
 declare global {
@@ -78,6 +81,8 @@ const startServer = async () => {
     }
 
     await connectDB();
+    await ReservationSlot.init();
+    await Review.init();
     httpServer.listen(PORT, () => {
       console.log(`✅ Server running on port ${PORT}`);
     });
@@ -87,6 +92,9 @@ const startServer = async () => {
     setInterval(() => {
       PaymentsService.sweepExpiredCheckouts().catch((err) =>
         console.error('❌ Error en barrido de pagos vencidos:', err?.message)
+      );
+      ReservationsService.expirePending().catch((err) =>
+        console.error('❌ Error en barrido de reservas vencidas:', err?.message)
       );
     }, PAYMENT_SWEEP_INTERVAL_MS);
 
