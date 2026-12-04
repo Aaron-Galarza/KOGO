@@ -3,9 +3,10 @@ import { OrdersController } from './orders.controller';
 import { protect, isAdmin } from '../../middlewares/auth.middleware';
 import { validateRequest } from '../../middlewares/validate.middleware';
 import { orderLimiter } from '../../middlewares/rateLimit.middleware';
-import { CreateOrderSchema, UpdateOrderStatusSchema, UpdateDeliveryCostSchema } from './orders.schema';
+import { CreateOrderSchema, CreatePosOrderSchema, UpdateOrderStatusSchema, UpdateDeliveryCostSchema } from './orders.schema';
 
 const router = Router();
+router.post('/admin/pos', protect, isAdmin, validateRequest(CreatePosOrderSchema), OrdersController.createPosOrder);
 
 // Admin: listar órdenes
 router.get('/admin', protect, isAdmin, OrdersController.getAll);

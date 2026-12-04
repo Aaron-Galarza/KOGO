@@ -9,6 +9,12 @@ import { arDayRange } from '../../utils/argentinaTime';
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 export class OrdersController {
+  static createPosOrder = asyncHandler(async (req: Request, res: Response) => {
+    const { serviceType, tableId, ...orderData } = req.body;
+    const order = await OrdersService.createOrder(orderData, { serviceType, tableId });
+    globalThis.io?.to('kitchen').emit('order-created', order);
+    sendSuccess(res, order, 201, 'Orden creada exitosamente');
+  });
   static createOrder = asyncHandler(async (req: Request, res: Response) => {
     const order = await OrdersService.createOrder(req.body);
 

@@ -64,6 +64,15 @@ export const CreateOrderSchema = z.object({
   }
 );
 
+export const CreatePosOrderSchema = CreateOrderSchema.safeExtend({
+  serviceType: z.enum(['dine_in', 'pickup', 'delivery']),
+  tableId: z.string().regex(/^[a-f\d]{24}$/i, 'Mesa inválida').optional(),
+}).superRefine((data, ctx) => {
+  if (data.serviceType === 'dine_in' && !data.tableId) ctx.addIssue({ code: 'custom', path: ['tableId'], message: 'Seleccioná una mesa o barra' });
+  if ((data.serviceType === 'delivery') !== (data.deliveryType === 'delivery')) ctx.addIssue({ code: 'custom', path: ['deliveryType'], message: 'Tipo de entrega incompatible' });
+  if (data.serviceType !== 'dine_in' && data.tableId) ctx.addIssue({ code: 'custom', path: ['tableId'], message: 'La mesa solo corresponde a consumo en el local' });
+});
+
 export const UpdateOrderStatusSchema = z.object({
   status: z.enum(ORDER_STATUSES, { error: 'Estado inválido' }),
 });
@@ -73,5 +82,6 @@ export const UpdateDeliveryCostSchema = z.object({
 });
 
 export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;
+export type CreatePosOrderInput = z.infer<typeof CreatePosOrderSchema>;
 export type UpdateOrderStatus = z.infer<typeof UpdateOrderStatusSchema>;
 export type UpdateDeliveryCost = z.infer<typeof UpdateDeliveryCostSchema>;

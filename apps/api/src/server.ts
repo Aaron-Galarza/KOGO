@@ -33,7 +33,7 @@ io.on('connection', (socket) => {
   if (token) {
     try {
       const decoded = jwt.verify(token, JWT_SECRET) as { role?: string };
-      isAdmin = decoded.role === 'admin';
+      isAdmin = decoded.role === 'admin' || decoded.role === 'owner';
     } catch {
       isAdmin = false;
     }

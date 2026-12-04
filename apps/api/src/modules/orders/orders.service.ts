@@ -12,6 +12,7 @@ import { DeliveryService } from '../delivery/delivery.service';
 import { CreateOrderInput } from './orders.schema';
 import { AppError } from '../../utils/appError';
 import { ORDER_STATUSES, OrderStatus } from '../../constants';
+import { Furniture, TableZone } from '../tables/tables.model';
 
 /** Limpia la dirección recibida: nunca se guarda HTML ni texto sin límite. */
 function sanitizeAddress(value?: string | null): string | undefined {
@@ -25,7 +26,16 @@ function sanitizeAddress(value?: string | null): string | undefined {
 }
 
 export const OrdersService = {
-  createOrder: async (orderData: CreateOrderInput): Promise<IOrder> => {
+  createOrder: async (orderData: CreateOrderInput, pos?: { serviceType: 'dine_in' | 'pickup' | 'delivery'; tableId?: string }): Promise<IOrder> => {
+    let table: { tableId: string; zoneName: string; furnitureName: string; furnitureCode: string } | undefined;
+    if (pos?.serviceType === 'dine_in') {
+      if (!pos.tableId) throw new AppError('Seleccioná una mesa o barra', 400);
+      const item = await Furniture.findById(pos.tableId);
+      if (!item || item.kind === 'chair' || item.unavailable) throw new AppError('La mesa o barra no está disponible', 400);
+      const zone = await TableZone.findById(item.zoneId);
+      if (!zone) throw new AppError('La zona no existe', 400);
+      table = { tableId: item.id, zoneName: zone.name, furnitureName: item.name, furnitureCode: item.code };
+    }
     const storeStatus = await ConfigService.getStatus();
     if (!ConfigService.isOpenNow(storeStatus)) {
       throw new AppError('El local está cerrado en este momento', 400);
@@ -165,6 +175,10 @@ export const OrdersService = {
     }
 
     const order = await Order.create({
+      source: pos ? 'pos' : 'public',
+      serviceType: pos?.serviceType,
+      tableId: table?.tableId,
+      tableSnapshot: table && { zoneName: table.zoneName, furnitureName: table.furnitureName, furnitureCode: table.furnitureCode },
       customer: {
         name: orderData.customer.name,
         phone: orderData.customer.phone,
