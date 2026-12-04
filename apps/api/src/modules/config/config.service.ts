@@ -1,4 +1,4 @@
-import { ConfigModel, IConfig, IDayRange } from './config.model';
+import { ConfigModel, IConfig, IDayRange, IDaySchedule } from './config.model';
 
 const SPANISH_DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
@@ -41,8 +41,11 @@ export const ConfigService = {
     return await ConfigModel.getOrCreateConfig();
   },
 
-  updateSchedule: async (dailySchedule: any[]): Promise<IConfig | null> => {
-    return await ConfigModel.findOneAndUpdate({}, { dailySchedule }, { new: true });
+  updateSchedule: async (dailySchedule: IDaySchedule[]): Promise<IConfig | null> => {
+    const config = await ConfigModel.findOne();
+    if (!config) return null;
+    config.dailySchedule = dailySchedule;
+    return config.save();
   },
 
   toggleEmergencyClosed: async (): Promise<IConfig | null> => {
@@ -56,10 +59,16 @@ export const ConfigService = {
   },
 
   updateEmergencyMessage: async (message: string): Promise<IConfig | null> => {
-    return await ConfigModel.findOneAndUpdate({}, { emergencyMessage: message }, { new: true });
+    const config = await ConfigModel.findOne();
+    if (!config) return null;
+    config.emergencyMessage = message;
+    return config.save();
   },
 
   updateBanner: async (banner: string): Promise<IConfig | null> => {
-    return await ConfigModel.findOneAndUpdate({}, { banner }, { new: true });
+    const config = await ConfigModel.findOne();
+    if (!config) return null;
+    config.banner = banner;
+    return config.save();
   },
 };
