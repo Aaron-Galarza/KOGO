@@ -47,6 +47,8 @@ export function TablesList({ items, selectedId, onSelect }: TablesListProps) {
               <span className="text-[10px] text-[#817970]">En curso</span>
             </div>
           </div>
+          {item.nextReservation && <p className="mt-3 text-xs font-semibold text-blue-700">Próxima reserva: {new Date(item.nextReservation.start).toLocaleString('es-AR', { timeZone: 'America/Argentina/Cordoba', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · {item.nextReservation.people} personas</p>}
+          {item.presentReservation && <p className="mt-2 text-xs font-semibold text-orange-700">Hay clientes de una reserva presentes.</p>}
         </button>
       ))}
       {!items.length && (

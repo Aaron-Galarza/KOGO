@@ -19,6 +19,7 @@ export default function Header() {
 
   const navLinks = [
     { name: "Inicio", href: "/" },
+    { name: "Reservas", href: "/reservas" },
     { name: "Menú", href: "/menu" },
   ];
 

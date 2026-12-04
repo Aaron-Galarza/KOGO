@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Printer, Ticket } from 'lucide-react';
 import { usePOSCart } from '../hooks/usePOSCart';
 import { usePOSStore } from '@/stores/pos.store';
@@ -15,6 +15,8 @@ import { DeliverySection } from '@/features/delivery/components/DeliverySection'
 import { PaymentForm } from '@/features/checkout/components/PaymentForm';
 import { ComandaPreview } from './ComandaPreview';
 import { POSTableSelector } from './POSTableSelector';
+import { reservationsService, type Reservation } from '@/services/reservations.service';
+import type { Furniture } from '@/services/tables.service';
 
 interface POSCheckoutProps {
   onClose: () => void;
@@ -43,6 +45,15 @@ export function POSCheckout({ onClose, onSuccess }: POSCheckoutProps) {
   >(deliveryType === 'delivery' ? 'delivery' : 'pickup');
   const [tableId, setTableId] = useState('');
   const [tableName, setTableName] = useState('');
+  const [selectedTable, setSelectedTable] = useState<Furniture | null>(null);
+  const [tableReservations, setTableReservations] = useState<Reservation[]>([]);
+  const [reservationId, setReservationId] = useState('');
+  useEffect(() => {
+    if (!tableId) return;
+    let live = true;
+    reservationsService.table(tableId).then((items) => { if (live) setTableReservations(items); }).catch(() => { if (live) setTableReservations([]); });
+    return () => { live = false; };
+  }, [tableId]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -110,6 +121,7 @@ export function POSCheckout({ onClose, onSuccess }: POSCheckoutProps) {
       const order = await ordersService.createPosOrder({
         serviceType,
         ...(serviceType === 'dine_in' ? { tableId } : {}),
+        ...(serviceType === 'dine_in' && reservationId ? { reservationId } : {}),
         customer: { name, phone: phone || '00' },
         items: items.map((item: CartItem) => ({
           productId: item._id,
@@ -213,6 +225,9 @@ export function POSCheckout({ onClose, onSuccess }: POSCheckoutProps) {
                       );
                       setTableId('');
                       setTableName('');
+                      setSelectedTable(null);
+                      setTableReservations([]);
+                      setReservationId('');
                     }}
                     className={`rounded-lg px-2 py-2 text-xs font-semibold ${serviceType === value ? 'bg-[#D95A2B] text-white' : 'bg-white text-[#494949] border border-orange-200'}`}
                   >
@@ -228,9 +243,15 @@ export function POSCheckout({ onClose, onSuccess }: POSCheckoutProps) {
                   onSelect={(table) => {
                     setTableId(table?._id || '');
                     setTableName(table?.name || '');
+                    setSelectedTable(table);
+                    setTableReservations([]);
+                    setReservationId('');
                   }}
                 />
               )}
+              {serviceType === 'dine_in' && selectedTable?.nextReservation && <p className="mt-3 rounded-lg bg-blue-50 p-2 text-xs font-semibold text-blue-800">Próxima reserva: {new Date(selectedTable.nextReservation.start).toLocaleString('es-AR',{timeZone:'America/Argentina/Cordoba'})} · {selectedTable.nextReservation.people} personas. Confirmá que el pedido no afecte esa visita.</p>}
+              {serviceType === 'dine_in' && selectedTable?.status === 'reserved' && <p className="mt-3 rounded-lg bg-blue-50 p-2 text-xs font-semibold text-blue-800">Esta mesa tiene una reserva vigente. Verificá la situación antes de crear el pedido.</p>}
+              {serviceType === 'dine_in' && tableReservations.some((item)=>item.status==='present') && <label className="mt-3 block text-xs font-semibold">Asociar a reserva presente (opcional)<select value={reservationId} onChange={e=>setReservationId(e.target.value)} className="mt-1 w-full rounded-lg border p-2"><option value="">Sin asociar</option>{tableReservations.filter(item=>item.status==='present').map(item=><option key={item._id} value={item._id}>{item.code} · {item.customer.name}</option>)}</select></label>}
             </div>
             {serviceType === 'delivery' && (
               <DeliverySection

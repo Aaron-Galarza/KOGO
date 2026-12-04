@@ -2,6 +2,7 @@ import { HeroSection } from '@/features/home/components/HeroSection';
 import { AboutSection } from '@/components/blocks/about-section';
 import { CTASection } from '@/components/blocks/cta-section';
 import { StoreStatus } from '@/features/menu/components/StoreClosed';
+import { ReviewsSection } from '@/features/resenas/ReviewsSection';
 import { menuService } from '@/services/menu.service';
 import { Banner, StoreConfig } from '@/types';
 
@@ -31,6 +32,7 @@ export default async function HomePage() {
         <AboutSection config={config} />
         <CTASection />
       </div>
+      <ReviewsSection />
     </div>
   );
 }

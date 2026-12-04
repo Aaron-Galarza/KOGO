@@ -153,6 +153,7 @@ export interface Order {
   source?: 'pos' | 'public';
   serviceType?: 'dine_in' | 'pickup' | 'delivery';
   tableId?: string;
+    reservationId?: string;
   tableSnapshot?: { zoneName: string; furnitureName: string; furnitureCode: string };
   customer: { name: string; phone: string };
   items: OrderItem[];

@@ -13,11 +13,13 @@ export const STATUS_LABEL: Record<Furniture['status'], string> = {
   free: 'Libre',
   occupied: 'Ocupada',
   unavailable: 'No disponible',
+  reserved: 'Reservada',
 };
 export const STATUS_CLASS: Record<Furniture['status'], string> = {
   free: 'bg-emerald-100 text-emerald-800',
   occupied: 'bg-orange-100 text-orange-800',
   unavailable: 'bg-gray-200 text-gray-600',
+  reserved: 'bg-blue-100 text-blue-800',
 };
 
 export function newFurniture(

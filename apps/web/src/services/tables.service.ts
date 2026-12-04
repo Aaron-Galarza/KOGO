@@ -16,9 +16,11 @@ export type Furniture = {
   width: number;
   height: number;
   rotation: number;
-  status: 'free' | 'occupied' | 'unavailable';
+  status: 'free' | 'occupied' | 'unavailable' | 'reserved';
   activeOrders: number;
   activeTotal: number;
+  nextReservation?: { start: string; people: number; status: string } | null;
+  presentReservation?: boolean;
 };
 export type TableZone = { _id: string; name: string; order: number };
 export type FurnitureInput = Omit<

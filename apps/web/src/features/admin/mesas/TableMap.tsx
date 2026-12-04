@@ -21,6 +21,7 @@ interface TableMapProps {
   selectedId: string;
   onSelect: (id: string) => void;
   onMove: (id: string, x: number, y: number) => void;
+  isSelectable?: (item: Furniture) => boolean;
 }
 
 export function TableMap({
@@ -30,6 +31,7 @@ export function TableMap({
   selectedId,
   onSelect,
   onMove,
+  isSelectable,
 }: TableMapProps) {
   const [zoom, setZoom] = useState(0.7);
   const [pan, setPan] = useState({ x: 36, y: 36 });
@@ -167,13 +169,14 @@ export function TableMap({
               ))}
               <button
                 type="button"
+                disabled={!editing && isSelectable ? !isSelectable(item) : false}
                 title={`${item.name} · ${item.capacity} lugares`}
                 onPointerDown={(event) => {
                   if (editing) startGesture(event, 'item', item);
                   else event.stopPropagation();
                 }}
                 onClick={() => onSelect(item._id)}
-                className={`relative z-10 flex h-full w-full flex-col items-center justify-center border-2 p-1 text-center text-xs font-bold shadow-md transition-colors ${item.unavailable ? 'border-gray-500 bg-gray-300 text-gray-700' : item.status === 'occupied' ? 'border-orange-600 bg-orange-200 text-orange-900' : 'border-emerald-600 bg-emerald-100 text-emerald-900'} ${selectedId === item._id ? 'ring-4 ring-[#D95A2B]/35' : ''}`}
+                className={`relative z-10 flex h-full w-full flex-col items-center justify-center border-2 p-1 text-center text-xs font-bold shadow-md transition-colors ${item.unavailable ? 'border-gray-500 bg-gray-300 text-gray-700' : item.status === 'reserved' ? 'border-blue-600 bg-blue-100 text-blue-900' : item.status === 'occupied' ? 'border-orange-600 bg-orange-200 text-orange-900' : 'border-emerald-600 bg-emerald-100 text-emerald-900'} ${selectedId === item._id ? 'ring-4 ring-[#D95A2B]/35' : ''}`}
                 style={{
                   borderRadius: item.shape === 'circle' ? '50%' : 14,
                   touchAction: 'none',

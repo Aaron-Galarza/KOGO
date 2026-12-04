@@ -1,5 +1,8 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import { reservationsService, type Availability } from '@/services/reservations.service';
+
 import {
   Armchair,
   LayoutGrid,
@@ -20,8 +23,24 @@ import { ZonesSidebar } from './ZonesSidebar';
 
 export function TablesManager() {
   const state = useTablesManager();
+  const [queryDate,setQueryDate] = useState('');
+  const [minDate] = useState(()=>new Date(Date.now()-10_800_000).toISOString().slice(0,10));
+  const [queryTime,setQueryTime] = useState('');
+  const [availability,setAvailability] = useState<Availability|null>(null);
+  useEffect(()=>{
+    if (!queryDate || !queryTime) return;
+    let live=true;
+    reservationsService.adminAvailability(queryDate,1,queryTime)
+      .then(result=>{if(live)setAvailability(result);})
+      .catch(()=>{if(live)setAvailability(null);});
+    return ()=>{live=false;};
+  },[queryDate,queryTime,state.items]);
   const currentZone = state.zones.find((zone) => zone._id === state.zoneId);
-  const visible = state.editing ? state.draft : state.items;
+  const futureZone = availability?.zones.find((zone)=>zone._id===state.zoneId);
+  const futureReserved = new Set(futureZone?.tables.filter((table)=>!table.available).map((table)=>table._id));
+  const visible = state.editing ? state.draft : state.items.map(item=>({
+    ...item, status: queryDate && queryTime && !item.unavailable && !item.presentReservation && futureReserved.has(item._id) ? 'reserved' as const : item.status,
+  }));
   return (
     <div className="cart-bg min-h-screen p-3 text-[#29231e] md:p-6">
       <div className="mx-auto max-w-[1500px]">
@@ -38,7 +57,7 @@ export function TablesManager() {
             </p>
           </div>
           <div className="flex gap-2">
-            {(['free', 'occupied', 'unavailable'] as const).map((status) => (
+            {(['free', 'occupied', 'reserved', 'unavailable'] as const).map((status) => (
               <span
                 key={status}
                 className={`rounded-full px-3 py-1 text-xs font-semibold ${STATUS_CLASS[status]}`}
@@ -137,6 +156,7 @@ export function TablesManager() {
               </div>
             ) : (
               <>
+                {!state.editing && <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl bg-blue-50 p-3"><label className="text-xs font-bold">Consultar fecha<input type="date" min={minDate} value={queryDate} onChange={event=>{setQueryDate(event.target.value);setAvailability(null);}} className="mt-1 block rounded-lg border p-2"/></label><label className="text-xs font-bold">Horario<input type="time" value={queryTime} onChange={event=>{setQueryTime(event.target.value);setAvailability(null);}} className="mt-1 block rounded-lg border p-2"/></label><button onClick={()=>{setQueryDate('');setQueryTime('');setAvailability(null);}} className="rounded-lg border bg-white px-3 py-2 text-xs font-bold">Ver estado actual</button><p className="text-xs text-blue-800">Azul: mesa reservada para el horario consultado.</p></div>}
                 {state.editing && (
                   <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-orange-50 p-3">
                     <span className="mr-2 text-xs font-bold text-[#87502f]">
@@ -159,7 +179,7 @@ export function TablesManager() {
                 )}
                 {state.view === 'list' ? (
                   <TablesList
-                    items={state.items}
+                    items={visible}
                     selectedId={state.selectedId}
                     onSelect={state.selectItem}
                   />

@@ -1,17 +1,24 @@
-'use client';
+"use client";
 
-import { X } from 'lucide-react';
-import type { Furniture } from '@/services/tables.service';
-import type { Order } from '@/types';
-import { formatCurrency } from '@/utils/format';
+import { X } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import {
+  reservationsService,
+  RESERVATION_STATUS_LABEL,
+  type Reservation,
+} from "@/services/reservations.service";
+import type { Furniture } from "@/services/tables.service";
+import type { Order } from "@/types";
+import { formatCurrency } from "@/utils/format";
 
-const statusLabel: Record<Order['status'], string> = {
-  pending: 'Pendiente',
-  confirmed: 'Confirmado',
-  preparing: 'En preparación',
-  ready: 'Listo',
-  delivered: 'Entregado',
-  cancelled: 'Cancelado',
+const statusLabel: Record<Order["status"], string> = {
+  pending: "Pendiente",
+  confirmed: "Confirmado",
+  preparing: "En preparación",
+  ready: "Listo",
+  delivered: "Entregado",
+  cancelled: "Cancelado",
 };
 
 interface TableOrdersProps {
@@ -19,7 +26,7 @@ interface TableOrdersProps {
   orders: Order[];
   updatingId: string | null;
   onClose: () => void;
-  onStatusChange: (order: Order, status: Order['status']) => void;
+  onStatusChange: (order: Order, status: Order["status"]) => void;
 }
 
 export function TableOrders({
@@ -29,6 +36,13 @@ export function TableOrders({
   onClose,
   onStatusChange,
 }: TableOrdersProps) {
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  useEffect(() => {
+    reservationsService
+      .table(table._id)
+      .then(setReservations)
+      .catch(() => setReservations([]));
+  }, [table._id]);
   return (
     <section className="mt-5 border-t border-[#eee4d8] pt-5">
       <div className="flex items-center justify-between">
@@ -42,6 +56,31 @@ export function TableOrders({
           <X size={18} />
         </button>
       </div>
+      <div className="mt-4 rounded-xl bg-blue-50 p-4">
+        <h4 className="font-bold">Reservas de esta mesa</h4>
+        {reservations.length ? (
+          reservations.map((reservation) => (
+            <p key={reservation._id} className="mt-2 text-sm">
+              {new Date(reservation.start).toLocaleString("es-AR", {
+                timeZone: "America/Argentina/Cordoba",
+              })}{" "}
+              · {reservation.people} personas ·{" "}
+              {RESERVATION_STATUS_LABEL[reservation.status]} ·{" "}
+              {reservation.customer.name}
+            </p>
+          ))
+        ) : (
+          <p className="mt-2 text-sm text-[#746d65]">
+            No hay reservas activas o próximas.
+          </p>
+        )}
+        <Link
+          href="/admin/reservas"
+          className="mt-3 inline-block text-sm font-bold text-blue-700 underline"
+        >
+          Gestionar reservas
+        </Link>
+      </div>
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
         {orders.map((order) => (
           <article
@@ -51,10 +90,10 @@ export function TableOrders({
             <div className="flex justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold text-[#D95A2B]">
-                  #{order._id?.slice(-6).toUpperCase()} ·{' '}
+                  #{order._id?.slice(-6).toUpperCase()} ·{" "}
                   {order.createdAt
-                    ? new Date(order.createdAt).toLocaleString('es-AR')
-                    : ''}
+                    ? new Date(order.createdAt).toLocaleString("es-AR")
+                    : ""}
                 </p>
                 <b>{order.customer.name}</b>
               </div>
@@ -65,11 +104,11 @@ export function TableOrders({
                 <p key={index}>
                   {item.quantity}× {item.title}
                   {item.ingredientes?.length
-                    ? ` · ${item.ingredientes.map((ingredient) => ingredient.ingredienteNombre).join(', ')}`
-                    : ''}
+                    ? ` · ${item.ingredientes.map((ingredient) => ingredient.ingredienteNombre).join(", ")}`
+                    : ""}
                   {item.additionals?.length
-                    ? ` · ${item.additionals.map((addon) => addon.name).join(', ')}`
-                    : ''}
+                    ? ` · ${item.additionals.map((addon) => addon.name).join(", ")}`
+                    : ""}
                 </p>
               ))}
             </div>
@@ -78,19 +117,19 @@ export function TableOrders({
                 {statusLabel[order.status]}
               </span>
               <span className="rounded-full bg-[#f4f4f4] px-2 py-1">
-                Pago: {order.paymentStatus || 'sin acreditar'}
+                Pago: {order.paymentStatus || "sin acreditar"}
               </span>
             </div>
-            {!['delivered', 'cancelled'].includes(order.status) && (
+            {!["delivered", "cancelled"].includes(order.status) && (
               <label className="mt-3 block text-xs font-semibold">
                 Actualizar pedido
                 <select
                   value={order.status}
                   disabled={updatingId === order._id}
                   onChange={(event) => {
-                    const status = event.target.value as Order['status'];
+                    const status = event.target.value as Order["status"];
                     if (
-                      ['delivered', 'cancelled'].includes(status) &&
+                      ["delivered", "cancelled"].includes(status) &&
                       !window.confirm(
                         `¿Marcar este pedido como ${statusLabel[status].toLowerCase()}?`,
                       )
@@ -102,12 +141,12 @@ export function TableOrders({
                 >
                   {(
                     [
-                      'pending',
-                      'confirmed',
-                      'preparing',
-                      'ready',
-                      'delivered',
-                      'cancelled',
+                      "pending",
+                      "confirmed",
+                      "preparing",
+                      "ready",
+                      "delivered",
+                      "cancelled",
                     ] as const
                   ).map((status) => (
                     <option key={status} value={status}>
