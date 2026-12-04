@@ -150,6 +150,10 @@ export interface OrderItem {
 
 export interface Order {
   _id?: string;
+  source?: 'pos' | 'public';
+  serviceType?: 'dine_in' | 'pickup' | 'delivery';
+  tableId?: string;
+  tableSnapshot?: { zoneName: string; furnitureName: string; furnitureCode: string };
   customer: { name: string; phone: string };
   items: OrderItem[];
   deliveryType: 'pickup' | 'delivery';

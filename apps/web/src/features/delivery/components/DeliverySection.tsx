@@ -21,6 +21,7 @@ interface DeliverySectionProps {
   onQuote: (deliveryCost: number, distanceKm: number | null) => void;
   disabled?: boolean;
   hint?: string;
+  showTypeSelector?: boolean;
 }
 
 /**
@@ -37,10 +38,11 @@ export function DeliverySection({
   onQuote,
   disabled = false,
   hint,
+  showTypeSelector = true,
 }: DeliverySectionProps) {
   const { quote, loading, error } = useDeliveryQuote(
     deliveryType === 'delivery' ? coordinates : null,
-    onQuote
+    onQuote,
   );
 
   return (
@@ -49,7 +51,13 @@ export function DeliverySection({
         <Bike size={18} /> Entrega
       </h2>
 
-      <DeliveryTypeSelector value={deliveryType} onChange={onDeliveryTypeChange} disabled={disabled} />
+      {showTypeSelector && (
+        <DeliveryTypeSelector
+          value={deliveryType}
+          onChange={onDeliveryTypeChange}
+          disabled={disabled}
+        />
+      )}
 
       {deliveryType === 'delivery' && (
         <div className="mt-4 space-y-3">

@@ -131,6 +131,7 @@ export const OrderCard = memo(function OrderCard({ order, onStatusChange, isUpda
           )}
         </span>
         <span className="flex items-center gap-1"><User size={14} /> {order.customer.name}</span>
+        {order.tableSnapshot && <span className="rounded-full bg-orange-100 px-2 py-1 font-semibold text-orange-800">{order.tableSnapshot.zoneName} · {order.tableSnapshot.furnitureName}</span>}
         <a href={formatWhatsApp(order.customer.phone, order)} target="_blank" rel="noopener noreferrer"
           className="flex items-center gap-1 text-[#757575] hover:text-green-600 transition font-semibold">
           <Phone size={14} /> {order.customer.phone}
@@ -182,7 +183,7 @@ export const OrderCard = memo(function OrderCard({ order, onStatusChange, isUpda
         </div>
 
         <div className="text-sm space-y-1.5">
-          <p><span className="font-semibold text-[#212121]">Entrega:</span> {order.deliveryType === 'pickup' ? 'Retiro en sucursal' : 'Domicilio'}</p>
+          <p><span className="font-semibold text-[#212121]">Entrega:</span> {order.serviceType === 'dine_in' ? `En el local · ${order.tableSnapshot?.furnitureName || 'Mesa'}` : order.deliveryType === 'pickup' ? 'Retiro en sucursal' : 'Domicilio'}</p>
           {order.deliveryType === 'delivery' && order.delivery?.address && (
             <p className="font-semibold text-[#212121] text-sm bg-blue-50 border border-blue-200 rounded px-2 py-1">
               {order.delivery.address}

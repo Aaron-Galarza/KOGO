@@ -14,6 +14,7 @@ import { CartItem, Coupon, OpcionElegida, SelectedAddOn } from '@/types';
 import { DeliverySection } from '@/features/delivery/components/DeliverySection';
 import { PaymentForm } from '@/features/checkout/components/PaymentForm';
 import { ComandaPreview } from './ComandaPreview';
+import { POSTableSelector } from './POSTableSelector';
 
 interface POSCheckoutProps {
   onClose: () => void;
@@ -37,6 +38,11 @@ export function POSCheckout({ onClose, onSuccess }: POSCheckoutProps) {
   // Costo de envío manual: solo se usa si el admin necesita corregir lo que
   // calculó el backend (por ejemplo, una dirección fuera de la zona).
   const [manualShipping, setManualShipping] = useState('');
+  const [serviceType, setServiceType] = useState<
+    'dine_in' | 'pickup' | 'delivery'
+  >(deliveryType === 'delivery' ? 'delivery' : 'pickup');
+  const [tableId, setTableId] = useState('');
+  const [tableName, setTableName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -47,8 +53,20 @@ export function POSCheckout({ onClose, onSuccess }: POSCheckoutProps) {
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
 
   const holdPay = paymentMethod || 'cash';
-  const discountAmount = appliedCoupon ? (subtotal * appliedCoupon.discountPercent) / 100 : 0;
-  const shipping = deliveryType === 'delivery' ? deliveryCost : 0;
+  const discountAmount = appliedCoupon
+    ? (subtotal * appliedCoupon.discountPercent) / 100
+    : 0;
+  const manualCost = Number(manualShipping);
+  const hasManualCost =
+    manualShipping.trim() !== '' &&
+    Number.isFinite(manualCost) &&
+    manualCost >= 0;
+  const shipping =
+    serviceType === 'delivery'
+      ? hasManualCost
+        ? manualCost
+        : deliveryCost
+      : 0;
   const total = subtotal - discountAmount + shipping;
 
   const applyCoupon = async () => {
@@ -57,26 +75,41 @@ export function POSCheckout({ onClose, onSuccess }: POSCheckoutProps) {
       const c = await couponsService.validateCoupon(couponCode, holdPay);
       setAppliedCoupon(c);
       setCouponMsg(`${c.code} - ${c.discountPercent}% desc`);
-    } catch (err) { setCouponMsg(getApiError(err, 'Cupon invalido')); setAppliedCoupon(null); }
+    } catch (err) {
+      setCouponMsg(getApiError(err, 'Cupon invalido'));
+      setAppliedCoupon(null);
+    }
   };
 
   const createOrder = async () => {
-    if (!name.trim()) { setError('Ingresa el nombre del cliente'); return; }
+    if (!name.trim()) {
+      setError('Ingresa el nombre del cliente');
+      return;
+    }
+    if (serviceType === 'dine_in' && !tableId) {
+      setError('Seleccioná una mesa o barra');
+      return;
+    }
 
     const cleanPhone = phone.replace(/\D/g, '');
     if (cleanPhone !== '00' && cleanPhone.length < 10) {
-      setError('Telefono invalido (min 10 digitos). Usa "00" para pedidos rapidos sin telefono.');
+      setError(
+        'Telefono invalido (min 10 digitos). Usa "00" para pedidos rapidos sin telefono.',
+      );
       return;
     }
-    if (deliveryType === 'delivery' && deliveryAddress.trim().length < 5) {
+    if (serviceType === 'delivery' && deliveryAddress.trim().length < 5) {
       setError('Ingresa la direccion de entrega');
       return;
     }
 
     try {
-      setLoading(true); setError(null);
+      setLoading(true);
+      setError(null);
 
-      const order = await ordersService.createOrder({
+      const order = await ordersService.createPosOrder({
+        serviceType,
+        ...(serviceType === 'dine_in' ? { tableId } : {}),
         customer: { name, phone: phone || '00' },
         items: items.map((item: CartItem) => ({
           productId: item._id,
@@ -84,38 +117,54 @@ export function POSCheckout({ onClose, onSuccess }: POSCheckoutProps) {
           price: item.price,
           quantity: item.quantity || 1,
           additionals: (item.addOns || []).map((a: SelectedAddOn) => ({
-            name: a.name, addonId: a._id, price: a.price, quantity: a.quantity || 1,
+            name: a.name,
+            addonId: a._id,
+            price: a.price,
+            quantity: a.quantity || 1,
           })),
           ingredientes: (item.ingredientes || []).map((o: OpcionElegida) => ({
-            grupoId: o.grupoId, ingredienteId: o.ingredienteId, cantidad: o.cantidad || 1,
+            grupoId: o.grupoId,
+            ingredienteId: o.ingredienteId,
+            cantidad: o.cantidad || 1,
           })),
         })),
-        deliveryType: deliveryType || 'pickup',
+        deliveryType: serviceType === 'delivery' ? 'delivery' : 'pickup',
         paymentMethod: holdPay,
-        deliveryAddress: deliveryAddress || null,
-        deliveryCoordinates: deliveryCoordinates || null,
+        deliveryAddress:
+          serviceType === 'delivery' ? deliveryAddress || null : null,
+        deliveryCoordinates:
+          serviceType === 'delivery' ? deliveryCoordinates || null : null,
         couponCode: appliedCoupon?.code || null,
       });
 
       // Si el admin corrigió el envío a mano, se persiste y se imprime con ese valor.
-      const manual = parseFloat(manualShipping);
-      const overrideShipping = Number.isFinite(manual) && manual >= 0 ? manual : undefined;
+      const overrideShipping =
+        serviceType === 'delivery' && hasManualCost ? manualCost : undefined;
       let printed = order;
 
-      if (overrideShipping !== undefined && overrideShipping !== (order.deliveryCost ?? 0)) {
+      if (
+        overrideShipping !== undefined &&
+        overrideShipping !== (order.deliveryCost ?? 0)
+      ) {
         try {
-          printed = (await updateOrderDeliveryCost(order._id!, overrideShipping)) || {
+          printed = (await updateOrderDeliveryCost(
+            order._id!,
+            overrideShipping,
+          )) || {
             ...order,
             deliveryCost: overrideShipping,
           };
         } catch {
-          printed = { ...order, deliveryCost: overrideShipping };
+          /* Si falla el ajuste, imprimir el importe realmente guardado. */
         }
       }
 
       printComanda(printed, printed.deliveryCost ?? 0);
       clearCart();
-      setTimeout(() => { onSuccess(); onClose(); }, 800);
+      setTimeout(() => {
+        onSuccess();
+        onClose();
+      }, 800);
     } catch (err) {
       setError(getApiError(err, 'No pudimos crear el pedido'));
     } finally {
@@ -130,23 +179,75 @@ export function POSCheckout({ onClose, onSuccess }: POSCheckoutProps) {
           <h2 className="text-lg font-extrabold font-[var(--font-montserrat)] text-[#212121]">
             Checkout - {formatCurrency(total)}
           </h2>
-          <button onClick={onClose} className="text-[#757575] hover:text-[#212121]"><X size={20} /></button>
+          <button
+            onClick={onClose}
+            className="text-[#757575] hover:text-[#212121]"
+          >
+            <X size={20} />
+          </button>
         </div>
 
         <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 p-4 overflow-hidden">
           {/* Left: Forms */}
           <div className="md:col-span-2 overflow-y-auto pr-1 space-y-4">
-            <DeliverySection
-              deliveryType={deliveryType}
-              onDeliveryTypeChange={setDeliveryType}
-              address={deliveryAddress}
-              coordinates={deliveryCoordinates}
-              onAddressChange={(address) => setDeliveryAddress(address, null)}
-              onAddressSelect={(address, coordinates) => setDeliveryAddress(address, coordinates)}
-              onQuote={setDeliveryCost}
-              disabled={loading}
-              hint="El envío lo calcula el sistema según la distancia; podés corregirlo en el panel de la comanda."
-            />
+            <div className="rounded-xl bg-orange-50 border border-orange-100 p-4">
+              <p className="font-bold text-sm text-[#212121] mb-2">
+                Tipo de consumo
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ['dine_in', 'En el local'],
+                    ['pickup', 'Retiro'],
+                    ['delivery', 'Delivery'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    type="button"
+                    key={value}
+                    disabled={loading}
+                    onClick={() => {
+                      setServiceType(value);
+                      setDeliveryType(
+                        value === 'delivery' ? 'delivery' : 'pickup',
+                      );
+                      setTableId('');
+                      setTableName('');
+                    }}
+                    className={`rounded-lg px-2 py-2 text-xs font-semibold ${serviceType === value ? 'bg-[#D95A2B] text-white' : 'bg-white text-[#494949] border border-orange-200'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {serviceType === 'dine_in' && (
+                <POSTableSelector
+                  selectedId={tableId}
+                  disabled={loading}
+                  onError={setError}
+                  onSelect={(table) => {
+                    setTableId(table?._id || '');
+                    setTableName(table?.name || '');
+                  }}
+                />
+              )}
+            </div>
+            {serviceType === 'delivery' && (
+              <DeliverySection
+                deliveryType={deliveryType}
+                onDeliveryTypeChange={setDeliveryType}
+                showTypeSelector={false}
+                address={deliveryAddress}
+                coordinates={deliveryCoordinates}
+                onAddressChange={(address) => setDeliveryAddress(address, null)}
+                onAddressSelect={(address, coordinates) =>
+                  setDeliveryAddress(address, coordinates)
+                }
+                onQuote={setDeliveryCost}
+                disabled={loading}
+                hint="El envío lo calcula el sistema según la distancia; podés corregirlo en el panel de la comanda."
+              />
+            )}
 
             <PaymentForm
               disabled={loading}
@@ -155,34 +256,84 @@ export function POSCheckout({ onClose, onSuccess }: POSCheckoutProps) {
             />
 
             <div className="bg-white rounded-lg p-4 shadow-md">
-              <h2 className="text-lg font-bold mb-4 font-[var(--font-montserrat)] text-[#212121]">Datos del cliente</h2>
-              {error && <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{error}</div>}
+              <h2 className="text-lg font-bold mb-4 font-[var(--font-montserrat)] text-[#212121]">
+                Datos del cliente
+              </h2>
+              {error && (
+                <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                  {error}
+                </div>
+              )}
 
               <div className="flex items-center gap-2 pb-3 border-b border-gray-100">
-                <button type="button" onClick={() => { setUseCoupon(!useCoupon); setCouponCode(''); setCouponMsg(null); setAppliedCoupon(null); }}
-                  className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition ${useCoupon ? 'bg-[#D95A2B] text-white' : 'bg-gray-100 text-[#757575]'}`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUseCoupon(!useCoupon);
+                    setCouponCode('');
+                    setCouponMsg(null);
+                    setAppliedCoupon(null);
+                  }}
+                  className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition ${useCoupon ? 'bg-[#D95A2B] text-white' : 'bg-gray-100 text-[#757575]'}`}
+                >
                   <Ticket size={14} /> Cupon? {useCoupon ? 'Si' : 'No'}
                 </button>
                 {useCoupon && (
                   <div className="flex gap-1 flex-1">
-                    <input type="text" value={couponCode} onChange={(e) => setCouponCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                      placeholder="Codigo" className="flex-1 px-3 py-2 border-2 border-gray-300 rounded-lg text-xs font-mono uppercase focus:outline-none focus:border-[#D95A2B]" maxLength={20} />
-                    <button type="button" onClick={applyCoupon} className="px-3 py-2 bg-[#D95A2B] text-white rounded-lg text-xs font-semibold hover:bg-[#D94B2B]">Aplicar</button>
+                    <input
+                      type="text"
+                      value={couponCode}
+                      onChange={(e) =>
+                        setCouponCode(
+                          e.target.value
+                            .toUpperCase()
+                            .replace(/[^A-Z0-9]/g, ''),
+                        )
+                      }
+                      placeholder="Codigo"
+                      className="flex-1 px-3 py-2 border-2 border-gray-300 rounded-lg text-xs font-mono uppercase focus:outline-none focus:border-[#D95A2B]"
+                      maxLength={20}
+                    />
+                    <button
+                      type="button"
+                      onClick={applyCoupon}
+                      className="px-3 py-2 bg-[#D95A2B] text-white rounded-lg text-xs font-semibold hover:bg-[#D94B2B]"
+                    >
+                      Aplicar
+                    </button>
                   </div>
                 )}
               </div>
               {couponMsg && (
-                <p className={`text-xs -mt-2 ${appliedCoupon ? 'text-green-600' : 'text-red-600'}`}>{couponMsg}</p>
+                <p
+                  className={`text-xs -mt-2 ${appliedCoupon ? 'text-green-600' : 'text-red-600'}`}
+                >
+                  {couponMsg}
+                </p>
               )}
 
               <div className="space-y-3">
-                <input type="text" value={name} onChange={(e) => setName(e.target.value)}
-                  placeholder="Nombre del cliente" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg text-sm focus:border-[#D95A2B] focus:outline-none" />
-                <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Telefono" className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg text-sm focus:border-[#D95A2B] focus:outline-none" />
-                <button onClick={createOrder} disabled={loading || !name.trim()}
-                  className="w-full py-3 bg-[#D95A2B] text-white rounded-xl font-bold hover:bg-[#D94B2B] disabled:bg-gray-400 transition text-lg flex items-center justify-center gap-2">
-                  <Printer size={20} /> {loading ? 'Creando...' : 'Crear pedido + Imprimir'}
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Nombre del cliente"
+                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg text-sm focus:border-[#D95A2B] focus:outline-none"
+                />
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="Telefono"
+                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg text-sm focus:border-[#D95A2B] focus:outline-none"
+                />
+                <button
+                  onClick={createOrder}
+                  disabled={loading || !name.trim()}
+                  className="w-full py-3 bg-[#D95A2B] text-white rounded-xl font-bold hover:bg-[#D94B2B] disabled:bg-gray-400 transition text-lg flex items-center justify-center gap-2"
+                >
+                  <Printer size={20} />{' '}
+                  {loading ? 'Creando...' : 'Crear pedido + Imprimir'}
                 </button>
               </div>
             </div>
@@ -190,6 +341,8 @@ export function POSCheckout({ onClose, onSuccess }: POSCheckoutProps) {
 
           {/* Right: Comanda preview */}
           <ComandaPreview
+            serviceType={serviceType}
+            tableName={tableName}
             items={items}
             subtotal={subtotal}
             name={name}

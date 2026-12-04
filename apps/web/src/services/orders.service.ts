@@ -1,14 +1,20 @@
 import apiClient from './api';
 import { Order } from '@/types';
 import { fetchAdminOrders, updateOrderStatus, updateOrderDeliveryCost, deleteOrder, fetchOrderStats } from './admin.service';
+import axios from 'axios';
 
 export const ordersService = {
-  createOrder: async (orderData: any): Promise<Order> => {
-    const response = await apiClient.post('/orders', orderData).catch((err: any) => {
-      const msg = err.response?.data?.error || err.response?.data?.message || 'Error al crear la orden';
+  createPosOrder: async (orderData: Record<string, unknown>): Promise<Order> => {
+    const response = await apiClient.post('/orders/admin/pos', orderData);
+    return response.data.data;
+  },
+  createOrder: async (orderData: Record<string, unknown>): Promise<Order> => {
+    const response = await apiClient.post('/orders', orderData).catch((err: unknown) => {
+      const data = axios.isAxiosError(err) ? err.response?.data as { error?: string; message?: string } | undefined : undefined;
+      const msg = data?.error || data?.message || 'Error al crear la orden';
       throw new Error(msg);
     });
-    return (response as any).data.data;
+    return response.data.data;
   },
 
   getOrder: async (orderId: string): Promise<Order> => {

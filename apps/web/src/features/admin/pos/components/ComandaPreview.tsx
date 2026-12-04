@@ -5,6 +5,8 @@ import { CartItem, Coupon, OpcionElegida, SelectedAddOn } from '@/types';
 import { formatCurrency } from '@/utils/format';
 
 interface ComandaPreviewProps {
+  serviceType?: 'dine_in' | 'pickup' | 'delivery';
+  tableName?: string;
   items: CartItem[];
   subtotal: number;
   name: string;
@@ -22,6 +24,8 @@ const PAYMENT_LABELS: Record<string, string> = {
 };
 
 export function ComandaPreview({
+  serviceType,
+  tableName,
   items,
   subtotal,
   name,
@@ -50,7 +54,7 @@ export function ComandaPreview({
         <div className="space-y-1">
           <p><strong>Cliente:</strong> {name || '---'}</p>
           <p><strong>Telefono:</strong> {phone || '---'}</p>
-          <p><strong>Entrega:</strong> {isDelivery ? 'Domicilio' : 'Retiro'}</p>
+          <p><strong>Entrega:</strong> {serviceType === 'dine_in' ? `En el local · ${tableName || 'Mesa pendiente'}` : isDelivery ? 'Domicilio' : 'Retiro'}</p>
           {isDelivery && deliveryAddress && (
             <p className="text-[#757575]">Dir: {deliveryAddress}</p>
           )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, ComponentType } from 'react';
 import { Order } from '@/types';
 import { formatCurrency } from '@/utils/format';
 import { ChefHat, Check, Truck, ArrowLeft, Clock, Printer, User, Phone, Package, DollarSign } from 'lucide-react';
@@ -18,7 +18,7 @@ const STATUS_LABELS: Record<string, string> = {
   ready: 'LISTO',
 };
 
-const NEXT: Record<string, { label: string; status: string; Icon: any; cls: string }[]> = {
+const NEXT: Record<string, { label: string; status: string; Icon: ComponentType<{ size?: number }>; cls: string }[]> = {
   pending: [{ label: 'Preparar', status: 'preparing', Icon: ChefHat, cls: 'bg-yellow-600 hover:bg-yellow-700' }],
   preparing: [
     { label: 'Listo', status: 'ready', Icon: Check, cls: 'bg-green-600 hover:bg-green-700' },
@@ -66,6 +66,7 @@ export const OrderCard = memo(function OrderCard({ order, onStatusChange }: Orde
       {/* Customer info */}
       <div className="flex items-center gap-3 text-xs text-[#757575] mb-2">
         <span className="flex items-center gap-1"><User size={12} /> {order.customer.name}</span>
+        {order.tableSnapshot && <span className="rounded-full bg-orange-100 px-2 py-0.5 font-bold text-orange-800">{order.tableSnapshot.furnitureName}</span>}
         <span className="flex items-center gap-1"><Phone size={12} /> {order.customer.phone}</span>
       </div>
 

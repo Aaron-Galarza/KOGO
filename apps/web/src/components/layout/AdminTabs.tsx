@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@/stores/auth.store';
-import { LayoutDashboard, ShoppingCart, ChefHat, Package, DollarSign, Image, Settings, LogOut, Utensils } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, ChefHat, Package, DollarSign, Image, Settings, LogOut, Utensils, Armchair } from 'lucide-react';
 
 const allTabs = [
   { href: '/admin', label: 'Dashboard', Icon: LayoutDashboard },
@@ -11,6 +11,7 @@ const allTabs = [
   { href: '/admin/pedidos', label: 'Pedidos', Icon: Package },
   { href: '/admin/cocina', label: 'Cocina', Icon: ChefHat },
   { href: '/admin/pos', label: 'POS', Icon: ShoppingCart },
+  { href: '/admin/mesas', label: 'Mesas', Icon: Armchair },
   { href: '/admin/productos', label: 'Menu', Icon: Utensils },
   { href: '/admin/galeria', label: 'Galeria', Icon: Image },
   { href: '/admin/config', label: 'Configuracion', Icon: Settings },

@@ -1,21 +1,23 @@
 import { Order } from '@/types';
 
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] || char);
+
 export function printComanda(order: Order, shippingCost?: number, discount?: number) {
   const date = new Date(order.createdAt || '').toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' });
   const time = new Date(order.createdAt || '').toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-  const type = order.deliveryType === 'delivery' ? 'Envio' : 'Retiro';
+  const type = order.serviceType === 'dine_in' ? 'En el local' : order.deliveryType === 'delivery' ? 'Envio' : 'Retiro';
   const payment = order.paymentMethod === 'cash' ? 'Efectivo' : order.paymentMethod === 'transfer' ? 'Transferencia' : 'Mercado Pago';
 
   const products = order.items.map((item) => {
-    const adds = item.additionals?.map((a) => `<li style="margin:0;font-size:.9em">&#8627; ${a.name}</li>`).join('') || '';
-    const opts = item.ingredientes?.map((o) => `<li style="margin:0;font-size:.9em">&#8226; ${o.ingredienteNombre}${o.cantidad > 1 ? ` x${o.cantidad}` : ''}${o.precio > 0 ? ` (+$${o.precio.toLocaleString('es-AR')})` : ''}</li>`).join('') || '';
+    const adds = item.additionals?.map((a) => `<li style="margin:0;font-size:.9em">&#8627; ${escapeHtml(a.name)}</li>`).join('') || '';
+    const opts = item.ingredientes?.map((o) => `<li style="margin:0;font-size:.9em">&#8226; ${escapeHtml(o.ingredienteNombre)}${o.cantidad > 1 ? ` x${o.cantidad}` : ''}${o.precio > 0 ? ` (+$${o.precio.toLocaleString('es-AR')})` : ''}</li>`).join('') || '';
     const extras = adds || opts ? `<ul style="list-style:none;padding-left:15px;margin:5px 0">${opts}${adds}</ul>` : '';
-    return `<p style="margin:0;font-weight:bold"><strong>- ${item.title} x${item.quantity}</strong></p>${extras}`;
+    return `<p style="margin:0;font-weight:bold"><strong>- ${escapeHtml(item.title)} x${item.quantity}</strong></p>${extras}`;
   }).join('');
 
   const address = order.deliveryType === 'delivery' && order.delivery?.address
-    ? `<p style="margin:5px 0"><strong>Direccion:</strong> ${order.delivery.address}</p>` : '';
+    ? `<p style="margin:5px 0"><strong>Direccion:</strong> ${escapeHtml(order.delivery.address)}</p>` : '';
   const distance = order.deliveryType === 'delivery' && order.delivery?.distanceKm
     ? `<p style="margin:5px 0"><strong>Distancia:</strong> ${order.delivery.distanceKm} km</p>` : '';
 
@@ -41,8 +43,9 @@ export function printComanda(order: Order, shippingCost?: number, discount?: num
     <div class="details">
       <p><strong>Fecha:</strong> ${date} | <strong>Hora:</strong> ${time}</p>
       <p><strong>Tipo:</strong> ${type}</p>
-      <p><strong>Cliente:</strong> ${order.customer.name}</p>
-      <p><strong>Telefono:</strong> ${order.customer.phone}</p>
+      ${order.tableSnapshot ? `<p><strong>Mesa:</strong> ${escapeHtml(order.tableSnapshot.zoneName)} · ${escapeHtml(order.tableSnapshot.furnitureName)}</p>` : ''}
+      <p><strong>Cliente:</strong> ${escapeHtml(order.customer.name)}</p>
+      <p><strong>Telefono:</strong> ${escapeHtml(order.customer.phone)}</p>
       ${address}
       ${distance}
     </div>
