@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { test } from 'node:test';
 import ExcelJS from 'exceljs';
 import type { Order } from '../types';
@@ -49,13 +46,10 @@ test('una fila por pedido, desglose por producto y OTRO conciliados', async () =
 });
 
 test('el archivo contiene tres hojas, importes numéricos y ninguna fila duplicada', async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'kogo-ventas-'));
-  const previousDirectory = process.cwd();
-  try {
-    process.chdir(directory);
-    await exportVentas(orders);
+    const buffer = await exportVentas(orders);
+    assert(buffer);
     const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.readFile(path.join(directory, `ventas_${new Date().toISOString().slice(0, 10)}.xlsx`));
+    await workbook.xlsx.load(buffer);
     assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), ['Pedidos', 'Productos', 'OTRO']);
     const detail = workbook.getWorksheet('Pedidos')!;
     const other = workbook.getWorksheet('OTRO')!;
@@ -66,10 +60,6 @@ test('el archivo contiene tres hojas, importes numéricos y ninguna fila duplica
     assert.equal(detail.getCell('L2').value, other.getCell('A2').value);
     assert.equal(detail.getCell('L3').value, other.getCell('A3').value);
     assert.equal(other.getCell('A2').numFmt, '#,##0.00');
-  } finally {
-    process.chdir(previousDirectory);
-    await rm(directory, { recursive: true, force: true });
-  }
 });
 
 test('no exporta silenciosamente importes inconsistentes', () => {

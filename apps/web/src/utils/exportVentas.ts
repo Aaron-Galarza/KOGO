@@ -5,7 +5,7 @@ const MONEY_FORMAT = '#,##0.00';
 
 export async function exportVentas(orders: Order[]) {
   const { orderRows, productRows, otherRows } = buildSalesExportRows(orders);
-  const ExcelJS = (await import('exceljs')).default;
+  const ExcelJS = (await import('exceljs/dist/exceljs.min.js')).default;
   const wb = new ExcelJS.Workbook();
 
   const addSheet = (name: string, headers: string[], widths: number[], rows: Record<string, string | number>[], moneyColumns: string[]) => {
@@ -36,11 +36,8 @@ export async function exportVentas(orders: Order[]) {
   addSheet('OTRO', ['monto', 'concepto', 'doc'], [18, 100, 18], otherRows, ['monto']);
 
   const filename = `ventas_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  if (typeof document === 'undefined') {
-    await wb.xlsx.writeFile(filename);
-    return;
-  }
   const buffer = await wb.xlsx.writeBuffer();
+  if (typeof document === 'undefined') return buffer;
   const url = URL.createObjectURL(new Blob([buffer as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const link = document.createElement('a');
   link.href = url;
